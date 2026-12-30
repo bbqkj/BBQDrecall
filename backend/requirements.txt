@@ -1,0 +1,11 @@
+# Python 依赖（torch 需按本机 CUDA / CPU 单独安装，见 README）
+# 国内下载模型可选安装：modelscope
+numpy<2
+pillow
+pyyaml
+tqdm
+fastapi
+uvicorn
+python-multipart
+transformers==4.46.3
+safetensors

@@ -1,0 +1,1593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drecall · 以图搜图</title>
+<style>
+:root{
+  --bg:#f5f6f8; --panel:#ffffff; --panel2:#f0f1f4; --line:#e2e4e9;
+  --fg:#1b1d21; --fg2:#5c626e; --fg3:#8a909c;
+  --brand:#1f9d55; --brand-fg:#ffffff;
+  --warn:#b45309; --err:#c0392b;
+  --radius:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#141619; --panel:#1c1f24; --panel2:#23272d; --line:#2e333a;
+    --fg:#e8eaed; --fg2:#a8b0bb; --fg3:#7e8695;
+    --brand:#27ae60; --brand-fg:#0d1114;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%}
+body{
+  background:var(--bg); color:var(--fg);
+  font:14px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+  display:flex; flex-direction:column; min-height:100%;
+}
+button{
+  font:inherit; color:var(--fg); background:var(--panel);
+  border:1px solid var(--line); border-radius:8px; padding:6px 12px; cursor:pointer;
+}
+button:hover{border-color:var(--fg3)}
+button.primary{background:var(--brand); border-color:var(--brand); color:var(--brand-fg); font-weight:600}
+button.primary:hover{filter:brightness(1.08)}
+button:disabled{opacity:.45; cursor:not-allowed}
+input[type=number],input[type=text],select{
+  font:inherit; color:var(--fg); background:var(--panel);
+  border:1px solid var(--line); border-radius:8px; padding:5px 8px;
+}
+header{
+  display:flex; align-items:center; gap:16px; flex-wrap:wrap;
+  padding:12px 20px; background:var(--panel); border-bottom:1px solid var(--line);
+  position:sticky; top:0; z-index:20;
+}
+.brand{font-weight:700; font-size:16px; letter-spacing:.3px}
+.brand small{font-weight:400; color:var(--fg3); margin-left:6px; font-size:12px}
+.stats{display:flex; gap:8px; flex-wrap:wrap; flex:1}
+.chip{
+  background:var(--panel2); border:1px solid var(--line); border-radius:999px;
+  padding:3px 10px; font-size:12px; color:var(--fg2); white-space:nowrap;
+}
+.chip b{color:var(--fg); font-weight:600}
+.actions{display:flex; gap:8px; flex-wrap:wrap}
+.progress{padding:8px 20px; background:var(--panel2); border-bottom:1px solid var(--line); font-size:12px; color:var(--fg2)}
+.prow{display:flex; align-items:center; gap:12px}
+.stages{display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-top:7px}
+.stage{display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--fg2)}
+.stage .sbar{display:inline-block; width:86px; height:5px; background:var(--line); border-radius:99px; overflow:hidden}
+.stage .sbar i{display:block; height:100%; width:0; background:var(--brand); transition:width .3s}
+.stage.done{color:var(--fg3)}
+.stage.done .sname::after{content:' ✓'; color:var(--brand)}
+.stage .snum,.stage .seta{color:var(--fg3)}
+.stage.queued{color:var(--fg3)}
+.bar{flex:1; height:6px; background:var(--line); border-radius:99px; overflow:hidden; min-width:80px}
+.bar i{display:block; height:100%; width:0; background:var(--brand); transition:width .3s}
+main{padding:20px; flex:1}
+.drop{
+  border:2px dashed var(--line); border-radius:14px; background:var(--panel);
+  padding:34px 20px; text-align:center; cursor:pointer; transition:border-color .15s,background .15s;
+}
+.drop:hover,.drop.over{border-color:var(--brand); background:var(--panel2)}
+.drop-title{font-size:16px; font-weight:600}
+.drop-sub{color:var(--fg3); margin-top:6px; font-size:13px}
+.controls{display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin:14px 2px; font-size:13px; color:var(--fg2)}
+.controls label{display:flex; align-items:center; gap:5px}
+.query{display:flex; gap:14px; align-items:center; margin:14px 0; padding:12px;
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--radius)}
+.query img{width:110px; height:110px; object-fit:contain; border-radius:8px; background:var(--panel2)}
+.query .qi{font-size:12px; color:var(--fg2); line-height:1.9}
+.results{
+  display:grid; gap:14px; margin-top:16px;
+  grid-template-columns:repeat(auto-fill,minmax(210px,1fr));
+}
+.card{
+  background:var(--panel); border:1px solid var(--line); border-radius:var(--radius);
+  overflow:hidden; display:flex; flex-direction:column;
+}
+.card .thumb{position:relative; background:var(--panel2); aspect-ratio:1/1; display:flex; align-items:center; justify-content:center}
+.card .thumb img{width:100%; height:100%; object-fit:contain}
+.badge{
+  position:absolute; font-size:11px; font-weight:700; padding:2px 7px; border-radius:99px;
+  background:rgba(0,0,0,.62); color:#fff; backdrop-filter:blur(2px);
+}
+.badge.score{top:8px; left:8px}
+.badge.ts{top:8px; right:8px; font-weight:600}
+.badge.kind{bottom:8px; right:8px; font-weight:500}
+.badge.count{bottom:8px; left:8px; font-weight:600}
+.card .meta{padding:9px 11px; display:flex; flex-direction:column; gap:4px; flex:1}
+.card .name{font-weight:600; font-size:13px; word-break:break-all; line-height:1.35}
+.card .path{font-size:11px; color:var(--fg3); word-break:break-all; line-height:1.4}
+/* 合并卡片里「当前显示的是哪一个文件」（点缩略图切换时会变） */
+.card .cur{font-size:11px; color:var(--fg2); word-break:break-all; line-height:1.4}
+.card .row{display:flex; gap:6px; flex-wrap:wrap; margin-top:auto; padding-top:6px}
+.card .row button{padding:4px 9px; font-size:12px}
+.frames{display:flex; gap:4px; padding:0 11px 8px; flex-wrap:wrap; align-items:center}
+.frames .hint{margin-top:0}
+.frames img{width:30px; height:30px; object-fit:cover; border-radius:5px; border:1px solid var(--line); cursor:pointer}
+.empty{color:var(--fg3); padding:30px 4px; text-align:center; grid-column:1/-1}
+.spin{display:inline-block; width:14px; height:14px; border:2px solid var(--line);
+  border-top-color:var(--brand); border-radius:50%; animation:sp .7s linear infinite; vertical-align:-2px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.drawer{
+  position:fixed; top:0; right:0; bottom:0; width:min(620px,94vw); background:var(--panel);
+  border-left:1px solid var(--line); z-index:40; transform:translateX(101%); transition:transform .2s;
+  display:flex; flex-direction:column; box-shadow:-8px 0 24px rgba(0,0,0,.12);
+}
+.drawer.open{transform:none}
+.drawer h2{margin:0; padding:14px 18px; font-size:15px; border-bottom:1px solid var(--line);
+  display:flex; justify-content:space-between; align-items:center}
+.drawer .body{padding:14px 18px; overflow:auto; flex:1}
+table{width:100%; border-collapse:collapse; font-size:12.5px}
+th,td{text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); vertical-align:middle}
+th{color:var(--fg3); font-weight:600}
+td.path{word-break:break-all; color:var(--fg2)}
+td button{padding:4px 8px; font-size:12px; white-space:nowrap}
+td.reason{word-break:break-word; white-space:pre-wrap; color:var(--fg2); font-size:12px; line-height:1.45; max-width:250px}
+.srow{display:flex; gap:8px; margin-top:12px; flex-wrap:wrap}
+.srow input[type=text]{flex:1; min-width:180px}
+.msg{padding:9px 12px; border-radius:8px; background:var(--panel2); font-size:12.5px; color:var(--fg2); margin-top:10px}
+.toast{
+  position:fixed; left:50%; bottom:26px; transform:translate(-50%,20px); opacity:0; pointer-events:none;
+  background:#22262c; color:#fff; padding:10px 16px; border-radius:9px; font-size:13px;
+  transition:opacity .2s,transform .2s; z-index:60; max-width:80vw;
+}
+.toast.show{opacity:1; transform:translate(-50%,0)}
+.toast.err{background:var(--err)}
+.mask{position:fixed; inset:0; background:rgba(0,0,0,.35); z-index:30; opacity:0; pointer-events:none; transition:opacity .2s}
+.mask.open{opacity:1; pointer-events:auto}
+.hint{font-size:12px; color:var(--fg3); margin-top:6px}
+h3.sec{margin:22px 0 4px; font-size:13px; font-weight:600; color:var(--fg2)}
+/* 可折叠的区块标题（失败文件等） */
+h3.sec-head{margin:22px 0 4px; font-size:13px; font-weight:600; color:var(--fg2);
+  display:flex; align-items:center; gap:6px; cursor:pointer; user-select:none}
+h3.sec-head:hover{color:var(--fg)}
+h3.sec-head .caret{font-size:11px; color:var(--fg3); transition:transform .15s}
+h3.sec-head.open .caret{transform:rotate(90deg)}
+h3.sec-head .n{color:var(--fg3); font-weight:400}
+.filters{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:8px 0; font-size:12px; color:var(--fg2)}
+.seg{display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden}
+.seg button{border:0; border-radius:0; padding:3px 10px; font-size:12px; background:var(--panel)}
+.seg button + button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--brand); color:var(--brand-fg); font-weight:600}
+.srcbox{display:flex; gap:12px; flex-wrap:wrap; margin-top:8px}
+.srcbox label{display:flex; align-items:center; gap:4px; font-size:12.5px; color:var(--fg2)}
+button.danger{color:var(--err); border-color:var(--err)}
+button.danger:hover{background:rgba(192,57,43,.09)}
+button.danger:disabled{color:var(--fg3); border-color:var(--line)}
+/* 失效文件那个区块：状态小标签 / 检索结果提示条 */
+.tag{display:inline-block; font-size:11px; padding:1px 7px; border-radius:99px;
+  background:var(--panel2); color:var(--fg3); border:1px solid var(--line); white-space:nowrap}
+.tag.warn{color:#9a6400; border-color:rgba(154,100,0,.32); background:rgba(230,150,0,.12)}
+.scanbar{display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:10px 0 6px}
+.scanbar .hint{margin:0}
+.scanbar .grow{flex:1}
+/* 「更新现有索引」的预览面板 */
+.updbox{margin:8px 0 4px; padding:10px 12px; border:1px solid var(--line);
+  border-radius:8px; background:var(--panel2)}
+.updbox .hint{margin:4px 0 0}
+.updline{font-size:12px; color:var(--fg2); padding:2px 0; line-height:1.5; word-break:break-all}
+.updline .from{color:var(--fg3)}
+.updline .to{color:var(--brand)}
+.updline .tag{margin-right:4px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">Drecall<small>以图搜图 · 本地</small></div>
+  <div class="stats" id="stats"></div>
+  <div class="actions">
+    <button id="btnScan">扫描目录</button>
+    <button id="btnIndex" class="primary">建立索引</button>
+    <button id="btnFullIndex" title="忽略目录缓存、逐文件真比对：慢一次（机械盘约 2 分钟），但能发现「文件内容被原地改写」——平时扫描靠目录时间戳跳过没动过的目录，看不到这类改动">全量重扫</button>
+    <button id="btnRetry">重试失败</button>
+    <button id="btnLoadModel">加载模型</button>
+    <button id="btnSources">目录管理</button>
+  </div>
+</header>
+
+<div class="progress" id="progress" hidden>
+  <div class="prow">
+    <span id="jobKind">任务</span>
+    <div class="bar"><i id="bar"></i></div>
+    <span id="jobMsg"></span>
+  </div>
+  <div class="stages" id="stages"></div>
+</div>
+
+<main>
+  <div class="drop" id="drop">
+    <div class="drop-title">把图片拖到这里，或截图后直接 Ctrl+V 粘贴</div>
+    <div class="drop-sub">点击此处也可以选择文件</div>
+  </div>
+  <input type="file" id="file" accept="image/*" hidden>
+
+  <div class="controls">
+    <label>文字搜图 <input type="text" id="qText" placeholder="输入中文描述，如：狗 / 海边日落 / 美食" style="width:280px"></label>
+    <button id="btnTextSearch" class="primary">搜索</button>
+  </div>
+
+  <div class="controls">
+    <label>查询集 <select id="collection" title="只在这个集合内搜索（查询集）；在「目录管理 → 搜索集合」里配置"><option value="">全部（全库）</option></select></label>
+    <label>目录 <select id="sourceSel" title="只在这一个语料目录内搜索；选了集合就只列该集合包含的目录。纯粹限定搜索范围，不做扫描/复查"><option value="">全部目录</option></select></label>
+    <label>去除集 <select id="excludeCollection" title="这个去除集包含的文件夹路径（含子文件夹）不参与搜索；在「目录管理 → 路径去除集」里配置；空=不排除"><option value="">不排除</option></select></label>
+    <label>相似度阈值 <input type="number" id="minScore" step="0.01" min="0" max="1" value="0.20" style="width:72px"></label>
+    <label>最多返回 <input type="number" id="limit" min="1" max="300" value="60" style="width:72px"></label>
+    <label><input type="checkbox" id="onlyVideo"> 只看视频</label>
+    <label><input type="checkbox" id="onlyImage"> 只看图片</label>
+    <label title="勾上后：目录路径相同的命中合成一个结果项（一张卡片），缩略图栏里可以切换查看组内每个文件；「打开 / 定位」跟着当前显示的文件走。纯本地展示，不影响检索。">
+      <input type="checkbox" id="groupDir"> 同路径合并
+    </label>
+    <button id="btnClear">清空结果</button>
+  </div>
+
+  <div class="query" id="queryWrap" hidden>
+    <img id="queryImg" alt="查询图">
+    <div class="qi" id="queryInfo"></div>
+  </div>
+
+  <div class="filters" id="resFilter" hidden
+       title="只在本次已返回的结果里筛（纯本地过滤，不重新检索、不查库）；想搜更多就先调大「最多返回」再搜">
+    <span>结果内筛选</span>
+    <input type="text" id="rfKw" placeholder="关键词（文件名 / 路径）" style="width:180px">
+    <span class="seg" id="rfKind"></span>
+    <label>目录 <select id="rfSource"><option value="">全部目录</option></select></label>
+    <label>去除集 <select id="rfExclude" title="把这个去除集包含的文件夹路径（含子文件夹）下的结果去掉（纯本地过滤，不重新查库）"><option value="">不排除</option></select></label>
+    <label>相似度 ≥ <input type="range" id="rfScore" min="0" max="100" step="1" value="0" style="width:110px"><span id="rfScoreVal">0%</span></label>
+    <span class="hint" id="rfCount"></span>
+    <button id="rfReset">重置</button>
+  </div>
+
+  <div class="results" id="results"></div>
+</main>
+
+<div class="mask" id="mask"></div>
+<aside class="drawer" id="drawer">
+  <h2>语料目录管理 <button id="btnCloseDrawer">关闭</button></h2>
+  <div class="body">
+    <table>
+      <thead><tr><th style="width:46px">启用</th><th>名称</th><th>路径</th><th style="width:70px">已登记</th><th style="width:86px"></th><th style="width:50px"></th></tr></thead>
+      <tbody id="srcBody"></tbody>
+    </table>
+    <div class="srow">
+      <input type="text" id="newName" placeholder="名称（留空用目录名）">
+      <input type="text" id="newPath" placeholder="绝对路径，例如 D:\media\videos">
+      <button id="btnAddSrc" class="primary">加入</button>
+    </div>
+    <div class="msg">改动会立即写入 config.yaml。新增目录后点「扫描目录」登记，再点「建立索引」编码。「增量复查」只动这一个目录：登记它的新增/变化/失效，只编码它下面待处理的文件（比全库「建立索引」快得多），运行时不会打断当前任务而是排队。</div>
+
+    <h3 class="sec">索引设置</h3>
+    <div class="msg">「建立索引」只扫「动过的目录」（按目录时间戳判断），没动过的目录直接跳过，所以日常增量只要几秒；代价是看不到「文件内容被原地改写」。<br>若你原地改过文件内容（重编码、覆盖保存），用顶部「全量重扫」逐文件真比对一遍（机械盘约 2 分钟）。</div>
+    <div class="srow">
+      <label>视频并行抽帧 <input type="number" id="videoWorkers" min="1" max="8" step="1" value="4" style="width:80px"> 个</label>
+      <button id="btnSaveWorkers" class="primary">保存</button>
+    </div>
+    <div class="msg">同时抽帧的视频数：越大越快，但有上限。实测 3→4 提速约 17%，5 起不再提速且更吃显存（4GB 显存 + 桌面程序约占 1.4GB，6 档峰值 3.4GB 已接近上限，有崩溃风险），建议 4。改动在下次「建立索引」时生效，不影响正在跑的任务。</div>
+
+    <h3 class="sec">索引数据（按来源）</h3>
+    <table>
+      <thead><tr><th>来源</th><th style="width:56px">文件</th><th style="width:56px">帧</th><th>状态</th><th style="width:56px"></th></tr></thead>
+      <tbody id="idxBody"></tbody>
+    </table>
+    <div class="srow">
+      <button id="btnClearIndex" class="danger">清空全部索引</button>
+    </div>
+    <div class="msg">「清除」只删索引记录与向量，不动源文件；该来源若仍在配置里并启用，下次「建立索引」会重新收录并重新编码。</div>
+
+    <h3 class="sec">搜索集合</h3>
+    <table>
+      <thead><tr><th>集合名</th><th>包含来源</th><th style="width:56px">文件</th><th style="width:50px"></th></tr></thead>
+      <tbody id="colBody"></tbody>
+    </table>
+    <div class="srow">
+      <input type="text" id="colName" placeholder="集合名，例如：短剧">
+      <button id="btnAddCol" class="primary">加入</button>
+    </div>
+    <div class="srcbox" id="colSrcBox"></div>
+    <div class="msg">集合 = 若干「语料目录（来源）」的组合，名字自己起。搜索时在页面顶部选集合即可只搜它；不选＝搜全库。同一目录被多个集合包含没问题，文件不会重复索引。</div>
+
+    <h3 class="sec">路径去除集</h3>
+    <table>
+      <thead><tr><th style="width:110px">名称</th><th>路径</th><th style="width:50px"></th></tr></thead>
+      <tbody id="exBody"></tbody>
+    </table>
+    <div class="srow">
+      <input type="text" id="exName" placeholder="名称，例如：不要的素材" style="width:150px">
+      <input type="text" id="exPaths" placeholder="文件夹路径（可以是已索引大目录里的子文件夹），多个用 ; 或换行分隔">
+      <button id="btnAddEx" class="primary">加入</button>
+    </div>
+    <div class="msg">去除集 = 若干「文件夹路径」的组合，路径可以是任意子文件夹（不必是已配置的语料目录）。搜索时在顶部「去除集」下拉里选它，这些路径（含其子文件夹）下的内容就不参与检索；结果内筛选里选它也会把这些路径的结果去掉。</div>
+
+    <h3 class="sec-head" id="missHead" title="点击展开 / 收回">
+      <span class="caret">▶</span>
+      <span id="missTitle">失效文件</span>
+    </h3>
+    <div id="missWrap" hidden>
+      <div class="scanbar">
+        <button id="btnQuickMiss" class="primary">快速检索</button>
+        <button id="btnUpdIdx" title="把「改名 / 移动 / 删除」同步回索引里，不必全量重建">更新现有索引</button>
+        <span id="missHint" class="hint"></span>
+      </div>
+      <div class="updbox" id="updWrap" hidden>
+        <div id="updSummary"></div>
+        <div id="updLists"></div>
+        <div class="srow">
+          <button id="btnUpdApply" class="primary">应用更新</button>
+          <button id="btnUpdCancel">取消</button>
+        </div>
+      </div>
+      <table>
+        <thead><tr><th>文件</th><th style="width:44px">类型</th><th style="width:52px">帧数</th><th style="width:74px">状态</th></tr></thead>
+        <tbody id="missBody"></tbody>
+      </table>
+      <div class="srow">
+        <button id="btnMarkMissing" class="primary" disabled>标记为失效（0）</button>
+        <span class="grow"></span>
+        <button id="btnCleanMissing" class="danger">清理全部失效索引</button>
+      </div>
+      <div class="msg">
+        <b>快速检索</b>只做一件事：把索引里的路径和磁盘对一遍，看不在了没有 —— 不重扫目录树、不重新编码、不改任何东西，所以随时可点，整库也就一两秒。<br>
+        <b>更新现有索引</b>在核对的基础上多做一步：对每条「路径已不在磁盘上」的索引，回磁盘上找它的新位置 ——
+        同一个目录里换了名字算 <b>改名</b>，搬到别的文件夹算 <b>移动</b>，两种都<b>只改路径，帧和向量原样保留、不重新编码</b>；
+        实在找不到才算 <b>已删除</b>，只把状态标成失效（索引和向量都留着，想腾空间再点「清理」）。<br>
+        它会先给你一份清单确认，确认后才写库，并在 <code>data/</code> 下留一份改动记录；磁盘上的文件一个都不动。
+        「内容变化」的文件只报告不处理 —— 那类得点顶部「建立索引」重编码。<br>
+        「失效」= 文件已不在磁盘上（或不在监控目录里）。<b>标记为失效</b>只改库里的状态；<b>清理</b>才真的删掉索引记录与向量，两者都不动磁盘文件。<br>
+        整个来源目录读不到时（硬盘没插）会整块跳过并告诉你，不会把里面的索引当成「已删除」；一次要标的失效数超过安全阈值时也会先拦一下。
+      </div>
+    </div>
+
+    <h3 class="sec-head" id="errHead" title="点击展开 / 收回">
+      <span class="caret">▶</span>
+      <span id="errTitle">失败文件</span>
+    </h3>
+    <div id="errWrap" hidden>
+      <div class="filters">
+        <span class="seg" id="errKindTabs"></span>
+        <label>来源 <select id="errSourceSel"><option value="">全部来源</option></select></label>
+        <span class="hint" id="errShown"></span>
+      </div>
+      <table>
+        <thead><tr><th>文件</th><th style="width:44px">类型</th><th>失败原因</th><th style="width:50px"></th></tr></thead>
+        <tbody id="errBody"></tbody>
+      </table>
+      <div class="msg" id="errMsg">「定位」会在资源管理器中选中该文件；文件修好或删除后，点顶部「重试失败」重新排队（文件本身损坏的话重试仍会失败）。</div>
+    </div>
+  </div>
+</aside>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = { searching: false, poll: null };
+
+/* ---------- 界面选项记忆（刷新后还在） ---------- */
+// 存在 localStorage 里，只记「用户选择」这类小配置：查询集、同路径合并开关。
+// 集合被删掉/改名后，刷新时存的名字对不上，会自动退回「全部（全库）」。
+const LS_KEY = 'drecall.ui.v1';
+function lsOpts(){
+  try{ return JSON.parse(localStorage.getItem(LS_KEY) || '{}') || {}; }catch(e){ return {}; }
+}
+function lsSave(patch){
+  try{ localStorage.setItem(LS_KEY, JSON.stringify(Object.assign(lsOpts(), patch))); }catch(e){ /* 隐私模式等忽略 */ }
+}
+
+/* 复制文本：优先用剪贴板 API（本页是 https/localhost 安全上下文时可用），
+   失败就退回旧式 execCommand，两条路都失败才报错。 */
+async function copyText(txt){
+  txt = String(txt == null ? '' : txt);
+  if (!txt) return false;
+  try{
+    if (navigator.clipboard && window.isSecureContext){
+      await navigator.clipboard.writeText(txt);
+      return true;
+    }
+  }catch(e){ /* 落到下面的兜底 */ }
+  try{
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.left = '-1000px';
+    document.body.appendChild(ta);
+    ta.select(); ta.setSelectionRange(0, txt.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }catch(e){ return false; }
+}
+
+function toast(msg, isErr){
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => { t.className = 'toast'; }, isErr ? 5200 : 2600);
+}
+
+async function api(path, opts){
+  const r = await fetch(path, opts);
+  const ct = r.headers.get('content-type') || '';
+  const data = ct.includes('json') ? await r.json() : await r.text();
+  if (!r.ok) throw new Error(typeof data === 'string' ? data : (data.detail || JSON.stringify(data)));
+  return data;
+}
+
+function fmtTs(sec){
+  if (sec === null || sec === undefined) return '';
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const p = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${p(m)}:${p(s)}` : `${m}:${p(s)}`;
+}
+
+function fmtSize(n){
+  if (!n) return '';
+  const u = ['B','KB','MB','GB']; let i = 0;
+  while (n >= 1024 && i < u.length - 1){ n /= 1024; i++; }
+  return n.toFixed(n < 10 && i > 0 ? 1 : 0) + u[i];
+}
+
+/* ---------- 状态 ---------- */
+async function refreshStats(){
+  try{
+    const s = await api('/api/stats');
+    const j = s.job || {};
+    const chips = [
+      ['目录', s.sources.length],
+      ['文件', s.files],
+      ['已索引', s.done],
+      ['待处理', s.pending],
+      ['失败', s.error],
+      ['视频(跳过)', s.skipped],
+      ['帧', s.frames],
+    ];
+    if (s.store) chips.push(['向量库', (s.store.capacity/10000).toFixed(0) + '万槽 / ' + fmtSize(s.store.bytes)]);
+    $('stats').innerHTML = chips.map(([k, v]) => `<span class="chip">${k} <b>${v}</b></span>`).join('');
+    renderJob(j, s);
+  }catch(e){ /* 服务重启间隙忽略 */ }
+}
+
+const JOB_LABELS = {index:'建立索引', scan:'扫描目录', retry:'重试失败', model:'加载模型', incr:'增量复查'};
+const STAGE_ORDER = ['index', 'model', 'scan', 'image', 'video'];
+
+function fmtDur(sec){
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return sec + ' 秒';
+  if (sec < 3600) return Math.round(sec / 60) + ' 分钟';
+  const h = sec / 3600;
+  return (h < 10 ? h.toFixed(1) : Math.round(h)) + ' 小时';
+}
+
+function renderStages(j){
+  const st = j.stages || {};
+  let html = STAGE_ORDER.filter(k => st[k]).map(k => {
+    const v = st[k];
+    const pct = v.total ? Math.round(v.done / v.total * 100) : (v.state === 'done' ? 100 : 0);
+    const num = v.total ? (v.done + '/' + v.total)
+      : (v.state === 'done' ? '' : (v.done ? '已登记 ' + v.done + ' 个' : '…'));
+    const eta = (v.state === 'running' && v.eta) ? ('约剩 ' + fmtDur(v.eta)) : '';
+    const note = v.note ? ('（' + esc(v.note) + '）') : '';
+    return '<span class="stage ' + v.state + '">' +
+      '<span class="sname">' + esc(v.label) + '</span>' +
+      '<span class="sbar"><i style="width:' + pct + '%"></i></span>' +
+      '<span class="snum">' + num + '</span>' +
+      (eta ? '<span class="seta">' + eta + note + '</span>' : '') +
+      '</span>';
+  }).join('');
+  const q = j.queue || [];
+  if (q.length) html += '<span class="stage queued"><span class="sname">队列 ' + q.length + ' 个</span>' +
+    '<span class="snum">' + q.map(x => esc(x.label)).join('、') + '</span></span>';
+  $('stages').innerHTML = html;
+}
+
+function renderJob(j, s){
+  const running = j.state === 'running';
+  $('progress').hidden = !running && j.state !== 'error';
+  if (running){
+    $('jobKind').textContent = j.label || JOB_LABELS[j.kind] || j.kind;
+    $('jobMsg').textContent = j.message || '';
+    // 大进度条走「总进度」（整个建立索引任务的进度），没有总进度时退回当前阶段
+    const ov = (j.stages || {}).index;
+    const base = (ov && ov.total) ? ov : j;
+    const pct = base.total ? Math.round(base.done / base.total * 100) : 6;
+    $('bar').style.width = pct + '%';
+    renderStages(j);
+  } else if (j.state === 'error'){
+    $('jobKind').textContent = '任务失败';
+    $('jobMsg').textContent = j.message || '';
+    $('bar').style.width = '100%';
+    $('bar').style.background = 'var(--err)';
+    renderStages(j);
+  }
+  ['btnScan','btnIndex','btnFullIndex','btnRetry'].forEach(id => $(id).disabled = running);
+  if (!running) $('bar').style.background = '';
+}
+
+async function pollJob(){
+  try{
+    const j = await api('/api/job');
+    const s = await api('/api/stats');
+    renderJob(j, s);
+    if (j.state !== 'running' && state.wasRunning){
+      state.wasRunning = false;
+      toast(j.state === 'error' ? ('任务失败：' + j.message) : '任务完成', j.state === 'error');
+      refreshStats();
+      refreshIndexSources();
+      refreshErrors();
+      refreshMissing();
+    }
+    state.wasRunning = j.state === 'running';
+  }catch(e){}
+}
+
+async function startJob(kind, payload){
+  try{
+    await api('/api/job/' + kind, {
+      method: 'POST',
+      headers: payload ? { 'Content-Type': 'application/json' } : undefined,
+      body: payload ? JSON.stringify(payload) : undefined,
+    });
+    toast('已开始：' + kind);
+    refreshStats();
+  }catch(e){ toast(e.message, true); }
+}
+
+/* ---------- 目录管理 ---------- */
+let SRC_LIST = [];
+async function refreshSources(){
+  try{
+    const d = await api('/api/sources');
+    SRC_LIST = d.sources || [];
+    $('srcBody').innerHTML = SRC_LIST.map(s => `
+      <tr>
+        <td><input type="checkbox" data-name="${esc(s.name)}" class="tgl" ${s.enabled ? 'checked' : ''}></td>
+        <td>${esc(s.name)}</td>
+        <td class="path">${esc(s.abs)}<div class="hint">${s.exists ? '' : '路径不存在'}</div></td>
+        <td>${s.files}</td>
+        <td><button data-incr="${esc(s.name)}" title="只复查这个目录：登记它下面的新增/变化/失效，然后只索引待处理的文件。不会全库重扫，也不打断当前任务（会排队）">增量复查</button></td>
+        <td><button data-del="${esc(s.name)}">删</button></td>
+      </tr>`).join('') || '<tr><td colspan="6" class="hint">还没有配置目录</td></tr>';
+    renderCollections();
+  }catch(e){ toast(e.message, true); }
+}
+
+function esc(s){
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+/* ---------- 搜索集合 ---------- */
+let COLLECTIONS = [];
+async function refreshCollections(){
+  try{
+    const d = await api('/api/collections');
+    COLLECTIONS = d.collections || [];
+    const sel = $('collection');
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">全部（全库）</option>' +
+      COLLECTIONS.map(c => `<option value="${esc(c.name)}">${esc(c.name)}（${c.files}）</option>`).join('');
+    // 记住上次选的查询集：页面刷新后仍然选中它；存的集合没了就退回「全部（全库）」
+    const saved = lsOpts().collection || '';
+    sel.value = COLLECTIONS.some(c => c.name === cur) ? cur
+      : (COLLECTIONS.some(c => c.name === saved) ? saved : '');
+    renderCollections();
+  }catch(e){ /* 旧版服务没有这个接口时忽略 */ }
+}
+
+/* 单目录下拉：只在搜索时限定范围（纯筛选，不触发扫描/复查）。
+   选了查询集就只列该集合包含的目录，免得选出「空交集」。 */
+function renderSourceOptions(){
+  const sel = $('sourceSel');
+  if (!sel) return;
+  const cur = sel.value;
+  const col = COLLECTIONS.find(c => c.name === $('collection').value);
+  const list = SRC_LIST.filter(s => !col || (col.sources || []).includes(s.name));
+  sel.innerHTML = '<option value="">全部目录</option>' +
+    list.map(s => `<option value="${esc(s.name)}">${esc(s.name)}（${s.files}）</option>`).join('');
+  sel.value = list.some(s => s.name === cur) ? cur : '';
+}
+
+function renderCollections(){
+  $('colBody').innerHTML = COLLECTIONS.map(c => `
+    <tr>
+      <td>${esc(c.name)}</td>
+      <td class="path">${(c.sources || []).map(esc).join('、') || '<span class="hint">（空）</span>'}</td>
+      <td>${c.files}</td>
+      <td><button data-delcol="${esc(c.name)}">删</button></td>
+    </tr>`).join('') || '<tr><td colspan="4" class="hint">还没有集合，搜索范围＝全库</td></tr>';
+  $('colSrcBox').innerHTML = SRC_LIST.map(s =>
+    `<label><input type="checkbox" value="${esc(s.name)}"> ${esc(s.name)}</label>`).join('')
+    || '<span class="hint">先去上面配置语料目录</span>';
+  renderSourceOptions();
+}
+
+$('collection').addEventListener('change', () => {
+  lsSave({ collection: $('collection').value });
+  renderSourceOptions();
+});
+
+$('btnAddCol').onclick = async () => {
+  const name = $('colName').value.trim();
+  if (!name) return toast('请填集合名', true);
+  const sources = [...$('colSrcBox').querySelectorAll('input:checked')].map(x => x.value);
+  if (!sources.length) return toast('请至少勾选一个来源', true);
+  try{
+    await api('/api/collections', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, sources })
+    });
+    toast('已保存集合：' + name);
+    $('colName').value = '';
+    refreshCollections();
+  }catch(e){ toast(e.message, true); }
+};
+
+$('colBody').addEventListener('click', async (e) => {
+  const name = e.target.dataset.delcol;
+  if (!name) return;
+  if (!confirm('删除集合「' + name + '」？只删集合定义，不动索引与源文件。')) return;
+  try{
+    await api('/api/collections?name=' + encodeURIComponent(name), { method: 'DELETE' });
+    refreshCollections(); refreshStats();
+  }catch(err){ toast(err.message, true); }
+});
+
+/* ---------- 路径去除集 ---------- */
+// 与「搜索集合」不同：成员是任意文件夹路径（常见是已索引大目录里的子文件夹），
+// 搜索前把这些路径（含子文件夹）从范围里排除；结果内筛选同样按这些路径过滤。
+let EXCLUDE_SETS = [];
+
+async function refreshExcludeSets(){
+  try{
+    const d = await api('/api/exclude_sets');
+    EXCLUDE_SETS = d.sets || [];
+  }catch(e){
+    // 服务还没重启到新版时没有这个接口：下拉只剩「不排除」，其余功能不受影响
+    EXCLUDE_SETS = [];
+  }
+  const opts = EXCLUDE_SETS.map(s =>
+    `<option value="${esc(s.name)}">${esc(s.name)}（${(s.paths || []).length} 个路径）</option>`).join('');
+  for (const id of ['excludeCollection', 'rfExclude']){
+    const s = $(id);
+    const v = s.value;
+    s.innerHTML = '<option value="">不排除</option>' + opts;
+    s.value = EXCLUDE_SETS.some(x => x.name === v) ? v : '';
+  }
+  renderExcludeSets();
+}
+
+function renderExcludeSets(){
+  const tbody = $('exBody');
+  if (!tbody) return;
+  tbody.innerHTML = EXCLUDE_SETS.map(s => {
+    const miss = new Set(s.missing || []);
+    const paths = (s.paths || []).map(p =>
+      esc(p) + (miss.has(p) ? ' <span class="hint">（路径不存在）</span>' : '')).join('<br>');
+    return `<tr>
+      <td>${esc(s.name)}</td>
+      <td class="path">${paths || '<span class="hint">（空）</span>'}</td>
+      <td><button data-delex="${esc(s.name)}">删</button></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="3" class="hint">还没有去除集</td></tr>';
+}
+
+$('btnAddEx').onclick = async () => {
+  const name = $('exName').value.trim();
+  if (!name) return toast('请填去除集名称', true);
+  const paths = $('exPaths').value.split(/[;\n]+/).map(s => s.trim()).filter(Boolean);
+  if (!paths.length) return toast('请填至少一个文件夹路径', true);
+  try{
+    await api('/api/exclude_sets', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, paths })
+    });
+    toast('已保存去除集：' + name);
+    $('exName').value = ''; $('exPaths').value = '';
+    refreshExcludeSets();
+  }catch(e){ toast(e.message, true); }
+};
+
+$('exBody').addEventListener('click', async (e) => {
+  const name = e.target.dataset.delex;
+  if (!name) return;
+  if (!confirm('删除去除集「' + name + '」？只删这个配置，不动索引与源文件。')) return;
+  try{
+    await api('/api/exclude_sets?name=' + encodeURIComponent(name), { method: 'DELETE' });
+    refreshExcludeSets();
+  }catch(err){ toast(err.message, true); }
+});
+
+/* ---------- 索引数据（删除索引） ---------- */
+async function refreshIndexSources(){
+  try{
+    const d = await api('/api/index_sources');
+    const rows = (d.sources || []).filter(s => s.files > 0);
+    $('idxBody').innerHTML = rows.map(s => {
+      const st = [];
+      if (s.done) st.push('已索引 ' + s.done);
+      if (s.pending) st.push('待处理 ' + s.pending);
+      if (s.error) st.push('失败 ' + s.error);
+      if (s.missing) st.push('缺失 ' + s.missing);
+      return `<tr>
+        <td>${esc(s.name)}</td>
+        <td>${s.files}<div class="hint">图片 ${s.images} · 视频 ${s.videos}</div></td>
+        <td>${s.frames}<div class="hint">图片 ${s.frames_image} · 视频 ${s.frames_video}</div></td>
+        <td class="path">${st.join(' · ') || '-'}</td>
+        <td><button class="danger" data-purge="${esc(s.name)}">清除</button></td>
+      </tr>`;
+    }).join('') || '<tr><td colspan="5" class="hint">索引为空</td></tr>';
+    $('btnClearIndex').disabled = !rows.length;
+  }catch(e){ toast(e.message, true); }
+}
+
+/* ---------- 失效文件（可折叠，默认收起） ---------- */
+const missState = {
+  open: false,
+  marked: [],        // 库里已标成 missing 的
+  markedTotal: 0,
+  gone: [],          // 快速检索检出、还没入库的
+  changed: [],       // 文件还在但大小变了 → 索引过期
+  busy: false,
+};
+
+function setMissOpen(v){
+  missState.open = v;
+  $('missWrap').hidden = !v;
+  $('missHead').classList.toggle('open', v);
+}
+$('missHead').onclick = () => setMissOpen(!missState.open);
+
+const missNum = n => Number(n || 0).toLocaleString('zh-CN');
+
+function missRow(it, tag, cls){
+  return `<tr>
+    <td class="path">${esc(it.name || it.path)}<div class="hint">${esc(it.path)}</div></td>
+    <td>${it.kind === 'video' ? '视频' : '图片'}</td>
+    <td>${it.n_frames || 0}</td>
+    <td><span class="tag ${cls}">${tag}</span></td>
+  </tr>`;
+}
+
+function renderMissing(){
+  const fresh = missState.gone || [];
+  const marked = missState.marked || [];
+  const total = (missState.markedTotal || 0) + fresh.length;
+  const bits = [];
+  if (fresh.length) bits.push('本次检出 ' + fresh.length);
+  if ((missState.changed || []).length) bits.push('索引过期 ' + missState.changed.length);
+  if ((missState.markedTotal || 0) > marked.length) bits.push('只列前 ' + marked.length + ' 个已标记');
+  $('missTitle').textContent = '失效文件（' + missNum(total) + '）' + (bits.length ? ' · ' + bits.join(' · ') : '');
+
+  const html = fresh.map(it => missRow(it, '本次检出', 'warn'))
+    .concat(marked.map(it => missRow(it, '已标记', '')));
+  $('missBody').innerHTML = html.join('') ||
+    '<tr><td colspan="4" class="hint">没有失效文件</td></tr>';
+
+  const mb = $('btnMarkMissing');
+  mb.disabled = !fresh.length;
+  mb.textContent = '标记为失效（' + fresh.length + '）';
+  $('btnCleanMissing').disabled = !total;
+}
+
+async function refreshMissing(){
+  try{
+    const d = await api('/api/missing');
+    missState.marked = d.items || [];
+    missState.markedTotal = d.total | 0;
+    renderMissing();
+  }catch(e){ toast(e.message, true); }
+}
+
+/* 快速检索：只核对「文件还在不在」，不重扫、不重编码、不改库，所以随时可点。
+   后端把索引按父目录分组，一个目录一次 scandir 列全（整库约 1~3 秒），
+   比逐个判断存在性快两个数量级。 */
+$('btnQuickMiss').onclick = async () => {
+  if (missState.busy) return;
+  const b = $('btnQuickMiss');
+  missState.busy = true;
+  b.disabled = true;
+  b.textContent = '检索中…';
+  $('missHint').textContent = '正在核对磁盘（只读，不动任何文件）…';
+  try{
+    const d = await api('/api/missing/quick', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ limit: 500 }),
+    });
+    missState.gone = d.gone || [];
+    missState.changed = d.changed || [];
+    const sec = (d.elapsed_ms || 0) / 1000;
+    const took = '核对 ' + missNum(d.checked) + ' 个文件 / ' + missNum(d.dirs) +
+                 ' 个目录，用时 ' + (sec < 10 ? sec.toFixed(1) : Math.round(sec)) + ' 秒';
+    let msg = d.gone_total
+      ? took + ' · <b>检出 ' + missNum(d.gone_total) + ' 个失效</b>'
+      : '✓ ' + took + ' · 全部在位';
+    if (d.changed_total) msg += ' · ' + missNum(d.changed_total) + ' 个文件大小变了（索引已过期，重新建索引即可）';
+    if (d.dead_dirs_total) msg += ' · ' + missNum(d.dead_dirs_total) + ' 个目录整个读不到（盘没插？）';
+    if (d.gone_total > d.gone.length) msg += ' · 明细只列前 ' + missNum(d.gone.length) + ' 个';
+    $('missHint').innerHTML = msg;
+    setMissOpen(true);
+    await refreshMissing();
+    toast(d.gone_total ? '发现 ' + d.gone_total + ' 个失效文件（' + sec.toFixed(1) + ' 秒）'
+                       : '没有失效文件（' + sec.toFixed(1) + ' 秒）');
+  }catch(e){
+    $('missHint').textContent = '';
+    toast(e.message, true);
+  }finally{
+    missState.busy = false;
+    b.disabled = false;
+    b.textContent = '快速检索';
+  }
+};
+
+/* ---------- 更新现有索引：把「改名 / 移动 / 删除」同步回库里 ----------
+   两步走：先 dry_run 预览（只读，但会真的走一遍来源目录树，整库几秒），
+   确认后再 dry_run=false 落库。改名/移动只改路径（帧与向量原样保留，不重新编码），
+   删除只把状态标成失效。全程不动磁盘上的文件。 */
+const updState = { plan: null, busy: false, cap: 60 };
+
+function updLine(tag, warn, from, to, sub){
+  return '<div class="updline"><span class="tag' + (warn ? ' warn' : '') + '">' + tag + '</span>'
+    + '<span class="from">' + esc(from) + '</span>'
+    + (to ? ' <span class="to">→ ' + esc(to) + '</span>' : '')
+    + (sub ? ' <span class="hint" style="margin:0">' + esc(sub) + '</span>' : '')
+    + '</div>';
+}
+
+function closeUpd(){
+  $('updWrap').hidden = true;
+  updState.plan = null;
+}
+
+/* 预览：清单 + 计数 + 应用/取消 */
+function updPreview(d){
+  const bits = [];
+  if (d.renamed_total) bits.push('<b>改名 ' + missNum(d.renamed_total) + '</b>');
+  if (d.moved_total)   bits.push('<b>移动 ' + missNum(d.moved_total) + '</b>');
+  if (d.deleted_total) bits.push('<b>已删除 ' + missNum(d.deleted_total) + '</b>');
+  if (d.changed_total) bits.push('内容变化 ' + missNum(d.changed_total));
+  const sec = (d.scan_ms || 0) / 1000;
+  const tip = ['核对 ' + missNum(d.checked) + ' 条 / 走 ' + missNum(d.walked_dirs || 0) +
+               ' 个目录 / ' + (sec < 10 ? sec.toFixed(1) : Math.round(sec)) + ' 秒'];
+  if (d.offline_rows) tip.push('跳过 ' + missNum(d.offline_rows) + ' 条（所在来源读不到）');
+  if (d.dead_dirs_total) tip.push(missNum(d.dead_dirs_total) + ' 个目录整块读不到');
+  if (d.changed_total) tip.push('「内容变化」只报告不处理，点顶部「建立索引」重编码它们');
+  if (d.deleted_total > (d.delete_cap || 0)) {
+    tip.push('⚠ 已删除数超过安全阈值 ' + missNum(d.delete_cap) + '，应用时会再确认一次');
+  }
+  $('updSummary').innerHTML = (bits.length ? bits.join(' · ') : '没有需要更新的')
+    + '<div class="hint">' + esc(tip.join(' · ')) + '</div>';
+
+  const lines = [];
+  (d.renamed || []).forEach(it => lines.push(updLine('改名', false, it.name, it.new_name, it.new_dir)));
+  (d.moved || []).forEach(it => lines.push(updLine('移动', false, it.path, it.new_path, '')));
+  (d.deleted || []).forEach(it => lines.push(updLine('已删除', true, it.path, '', '')));
+  (d.changed || []).forEach(it => lines.push(updLine('内容变化', false, it.path, '', '索引已过期')));
+  const shown = lines.slice(0, updState.cap);
+  const more = lines.length - shown.length;
+  $('updLists').innerHTML = shown.join('')
+    + (more > 0 ? '<div class="hint">… 还有 ' + missNum(more) + ' 条没列出来，点「应用更新」会一起处理</div>' : '');
+
+  const a = $('btnUpdApply');
+  a.hidden = false;
+  a.textContent = '应用更新';
+  a.disabled = !(d.renamed_total || d.moved_total || d.deleted_total);
+  $('btnUpdCancel').textContent = '取消';
+  updState.plan = d;
+  $('updWrap').hidden = false;
+}
+
+/* 应用完的结果 */
+function updApplied(r){
+  const a = r.apply || {};
+  $('updSummary').innerHTML = '<b>索引已更新</b>：改名 ' + missNum(a.renamed) + ' · 移动 '
+    + missNum(a.moved) + ' · 标记失效 ' + missNum(a.deleted)
+    + '<div class="hint">帧与向量原样保留、没有重新编码，磁盘文件一个没动。'
+    + (a.record ? '改动记录：' + esc(a.record) : '') + '</div>';
+  $('updLists').innerHTML = '';
+  const b = $('btnUpdApply');
+  b.disabled = true;
+  b.textContent = '已应用';
+  $('btnUpdCancel').textContent = '关闭';
+  updState.plan = null;
+}
+
+$('btnUpdIdx').onclick = async () => {
+  if (updState.busy) return;
+  const b = $('btnUpdIdx');
+  updState.busy = true;
+  b.disabled = true;
+  b.textContent = '核对中…';
+  $('missHint').textContent = '正在走一遍来源目录树（只读：不改库、不动文件）…';
+  try{
+    const d = await api('/api/missing/update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dry_run: true, limit: 300 }),
+    });
+    $('missHint').textContent = '';
+    updPreview(d);
+    setMissOpen(true);
+  }catch(e){
+    $('missHint').textContent = '';
+    toast(e.message, true);
+  }finally{
+    updState.busy = false;
+    b.disabled = false;
+    b.textContent = '更新现有索引';
+  }
+};
+
+$('btnUpdCancel').onclick = () => { if (!updState.busy) closeUpd(); };
+
+$('btnUpdApply').onclick = async () => {
+  const d = updState.plan;
+  if (!d || updState.busy) return;
+  const n = (d.renamed_total || 0) + (d.moved_total || 0) + (d.deleted_total || 0);
+  if (!n) { closeUpd(); return; }
+
+  const msg = ['按上面的清单更新索引？', ''];
+  if (d.renamed_total) msg.push('· 改名 ' + d.renamed_total + ' 个（只改路径，不重新编码）');
+  if (d.moved_total) msg.push('· 移动 ' + d.moved_total + ' 个（只改路径，不重新编码）');
+  if (d.deleted_total) msg.push('· 标记为失效 ' + d.deleted_total + ' 个（索引与向量都留着）');
+  msg.push('', '不动磁盘上的任何文件；改完会在 data/ 下留一份改动记录。');
+  if (!confirm(msg.join('\n'))) return;
+
+  const b = $('btnUpdApply');
+  updState.busy = true;
+  b.disabled = true;
+  b.textContent = '应用中…';
+  const send = force => api('/api/missing/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dry_run: false, force: !!force, limit: 300 }),
+  });
+  try{
+    let r = await send(false);
+    if (r.apply && r.apply.blocked){
+      if (!confirm('⚠ ' + (r.apply.why || '') + '\n\n确定继续吗？')) {
+        toast('已取消，一条都没改');
+        updPreview(r);
+        return;
+      }
+      r = await send(true);
+    }
+    const a = r.apply || {};
+    toast('已更新索引：改名 ' + a.renamed + ' · 移动 ' + a.moved + ' · 标记失效 ' + a.deleted);
+    updApplied(r);
+    missState.gone = [];
+    missState.changed = [];
+    await refreshMissing();
+    refreshIndexSources();
+    refreshStats();
+  }catch(e){
+    toast(e.message, true);
+    b.disabled = false;
+    b.textContent = '应用更新';
+  }finally{
+    updState.busy = false;
+  }
+};
+
+$('btnMarkMissing').onclick = async () => {
+  const paths = (missState.gone || []).map(it => it.path);
+  if (!paths.length) return;
+  if (!confirm('把这 ' + paths.length + ' 个失效文件写进索引状态？\n\n' +
+               '只改状态，不删索引、不动磁盘；它们会转到下面「已标记」，' +
+               '想真正腾空间再点「清理全部失效索引」。')) return;
+  try{
+    const r = await api('/api/missing/mark', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paths }),
+    });
+    toast('已标记 ' + r.marked + ' 个失效文件');
+    missState.gone = [];
+    missState.changed = [];
+    await refreshMissing();
+    refreshIndexSources(); refreshStats();
+  }catch(e){ toast(e.message, true); }
+};
+
+$('btnCleanMissing').onclick = async () => {
+  const fresh = (missState.gone || []).map(it => it.path);
+  const marked = missState.markedTotal || 0;
+  if (!marked && !fresh.length) return;
+  let m = '清理失效索引？\n\n· 已标记：' + marked + ' 个';
+  if (fresh.length) m += '\n· 本次检出（会先自动标记）：' + fresh.length + ' 个';
+  m += '\n\n只删索引记录与向量，不动磁盘文件。';
+  if (!confirm(m)) return;
+  try{
+    if (fresh.length){
+      await api('/api/missing/mark', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths: fresh }),
+      });
+      missState.gone = [];
+      missState.changed = [];
+    }
+    const r = await api('/api/missing/purge', { method: 'POST' });
+    toast('已清理 ' + r.files + ' 个失效文件（' + r.frames + ' 帧）');
+    refreshMissing(); refreshIndexSources(); refreshStats();
+  }catch(e){ toast(e.message, true); }
+};
+
+/* ---------- 失败文件（可折叠 + 分类查看） ---------- */
+const ERR_CAP = 300;
+const errState = { open: false, kind: 'all', source: '', items: [], total: 0 };
+
+async function refreshErrors(){
+  try{
+    const d = await api('/api/errors?limit=2000');
+    errState.items = d.items || [];
+    errState.total = d.total | 0;
+    renderErrors();
+  }catch(e){ toast(e.message, true); }
+}
+
+function renderErrors(){
+  const all = errState.items;
+  $('errTitle').textContent = '失败文件（' + errState.total + '）';
+
+  // 分类：按类型（图片 / 视频）
+  const tabs = [
+    ['all', '全部', all.length],
+    ['image', '图片', all.filter(x => x.kind === 'image').length],
+    ['video', '视频', all.filter(x => x.kind === 'video').length],
+  ];
+  $('errKindTabs').innerHTML = tabs.map(([k, label, n]) =>
+    `<button data-ekind="${k}" class="${errState.kind === k ? 'on' : ''}">${label} ${n}</button>`).join('');
+
+  // 分类：按来源
+  const srcs = [...new Set(all.map(x => x.source))].sort();
+  if (errState.source && !srcs.includes(errState.source)) errState.source = '';
+  const sel = $('errSourceSel');
+  sel.innerHTML = '<option value="">全部来源</option>' +
+    srcs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+  sel.value = errState.source;
+
+  const rows = all.filter(x =>
+    (errState.kind === 'all' || x.kind === errState.kind) &&
+    (!errState.source || x.source === errState.source));
+  const show = rows.slice(0, ERR_CAP);
+  $('errShown').textContent = rows.length > ERR_CAP
+    ? `显示 ${show.length}/${rows.length}（用上方筛选缩小范围）`
+    : (rows.length ? `共 ${rows.length} 个` : '');
+
+  $('errBody').innerHTML = show.map(it => `
+      <tr>
+        <td class="path">${esc(it.name)}<div class="hint">${esc(it.path)}</div></td>
+        <td>${it.kind === 'video' ? '视频' : '图片'}</td>
+        <td class="reason">${esc(it.err)}</td>
+        <td><button data-reveal="${it.id}">定位</button></td>
+      </tr>`).join('') || '<tr><td colspan="4" class="hint">该分类下没有失败文件</td></tr>';
+  $('errMsg').hidden = !errState.total;
+}
+
+function setErrOpen(v){
+  errState.open = v;
+  $('errWrap').hidden = !v;
+  $('errHead').classList.toggle('open', v);
+}
+
+$('errHead').onclick = () => setErrOpen(!errState.open);
+$('errKindTabs').addEventListener('click', (e) => {
+  const k = e.target.dataset.ekind;
+  if (!k) return;
+  errState.kind = k;
+  renderErrors();
+});
+$('errSourceSel').addEventListener('change', () => {
+  errState.source = $('errSourceSel').value;
+  renderErrors();
+});
+
+$('errBody').addEventListener('click', async (e) => {
+  const id = e.target.dataset.reveal;
+  if (!id) return;
+  try{ await api('/api/reveal/' + id, { method: 'POST' }); toast('已在资源管理器中定位'); }
+  catch(err){ toast(err.message, true); }
+});
+
+/* ---------- 索引设置 ---------- */
+async function refreshIngestSettings(){
+  try{
+    const d = await api('/api/ingest_settings');
+    const el = $('videoWorkers');
+    el.min = d.min_workers; el.max = d.max_workers;
+    if (document.activeElement !== el) el.value = d.video_workers;
+  }catch(e){ /* 旧版服务没有这个接口时忽略 */ }
+}
+
+$('btnSaveWorkers').onclick = async () => {
+  const w = parseInt($('videoWorkers').value, 10);
+  if (!Number.isFinite(w) || w < 1 || w > 8) return toast('并行数请填 1~8 的整数', true);
+  try{
+    const r = await api('/api/ingest_settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ video_workers: w })
+    });
+    toast('已保存：并行抽帧 ' + r.video_workers + ' 个（下次任务生效）');
+    refreshIngestSettings();
+  }catch(e){ toast(e.message, true); }
+};
+
+/* ---------- 检索 ---------- */
+async function doSearch(blob){
+  if (state.searching) return;
+  state.searching = true;
+  const url = URL.createObjectURL(blob);
+  $('queryWrap').hidden = false;
+  $('queryImg').hidden = false;  // 文字搜索会把它藏起来，图片搜索要恢复显示
+  $('queryImg').src = url;
+  $('queryInfo').innerHTML = '<span class="spin"></span> 正在编码并检索…';
+  $('resFilter').hidden = true;  // 新检索期间先藏掉上一批的筛选栏
+  $('results').innerHTML = '<div class="empty"><span class="spin"></span> 首次检索要加载模型，可能需要十几秒…</div>';
+  try{
+    const fd = new FormData();
+    fd.append('image', blob, 'query.png');
+    const res = await api('/api/search' + searchQuery(), { method: 'POST', body: fd });
+    renderResults(res);
+  }catch(e){
+    $('results').innerHTML = `<div class="empty">检索失败：${esc(e.message)}</div>`;
+    $('queryInfo').textContent = '';
+  }finally{
+    state.searching = false;
+    URL.revokeObjectURL(url);
+  }
+}
+
+/* 检索条件拼成查询串：图片搜索与文字搜索共用 */
+function searchQuery(){
+  let q = '?limit=' + encodeURIComponent($('limit').value) +
+          '&min_score=' + encodeURIComponent($('minScore').value);
+  if ($('onlyVideo').checked) q += '&kind=video';
+  else if ($('onlyImage').checked) q += '&kind=image';
+  if ($('collection').value) q += '&collection=' + encodeURIComponent($('collection').value);
+  if ($('excludeCollection').value) q += '&exclude=' + encodeURIComponent($('excludeCollection').value);
+  if ($('sourceSel').value) q += '&source=' + encodeURIComponent($('sourceSel').value);
+  return q;
+}
+
+/* 文字搜图：后端用同一个 CLIP 模型编码文字，与图片向量同一空间（不用重建索引） */
+async function doTextSearch(){
+  const qtext = ($('qText').value || '').trim();
+  if (!qtext){ toast('先输入要搜索的文字'); return; }
+  if (state.searching) return;
+  state.searching = true;
+  $('queryWrap').hidden = false;
+  $('queryImg').hidden = true;   // 文字查询没有查询图
+  $('queryInfo').innerHTML = '<span class="spin"></span> 正在编码文字并检索…';
+  $('resFilter').hidden = true;
+  $('results').innerHTML = '<div class="empty"><span class="spin"></span> 首次检索要加载模型，可能需要十几秒…</div>';
+  try{
+    const fd = new FormData();
+    fd.append('text', qtext);
+    const res = await api('/api/search' + searchQuery(), { method: 'POST', body: fd });
+    renderResults(res);
+  }catch(e){
+    $('results').innerHTML = `<div class="empty">检索失败：${esc(e.message)}</div>`;
+    $('queryInfo').textContent = '';
+  }finally{
+    state.searching = false;
+  }
+}
+
+/* ---------- 检索结果 + 结果内二次筛选 ---------- */
+// 二次筛选只在这批已返回的 hits 上做（纯内存过滤）：不重新 POST /api/search、
+// 不查库，所以改条件几乎瞬时出结果；代价是只能筛「本次已返回的那 N 条」，
+// 搜不到更多 —— 想搜更多得把「最多返回」调大后重新搜。
+const resState = { hits: [], kw: '', kind: '', source: '', exclude: '', minPct: 0, grouped: false, groups: [] };
+
+function renderResults(res){
+  const hits = res.hits || [];
+  const rq = res.query || {};
+  $('queryInfo').innerHTML =
+    (rq.text ? `查询文字「${esc(rq.text)}」<br>` : `查询图 ${rq.width ? rq.width + '×' + rq.height : ''}<br>`) +
+    (res.collection ? `查询集 ${esc(res.collection)}<br>` : '') +
+    (res.exclude ? `去除集 ${esc(res.exclude)}<br>` : '') +
+    (res.source ? `目录 ${esc(res.source)}<br>` : '') +
+    `比对 ${res.scanned} 帧 · ${res.elapsed_ms} ms<br>` +
+    `GPU ${res.gpu || '-'}`;
+
+  resState.hits = hits;
+  resState.kw = ''; resState.kind = ''; resState.source = ''; resState.exclude = ''; resState.minPct = 0;
+  $('rfKw').value = ''; $('rfScore').value = 0; $('rfScoreVal').textContent = '0%'; $('rfExclude').value = '';
+  if (!hits.length){
+    $('resFilter').hidden = true;
+    resState.groups = [];
+    $('results').innerHTML = '<div class="empty">没找到相似内容（可把相似度阈值调低一点再试）</div>';
+    return;
+  }
+  // 目录下拉只列本次结果里出现过的来源
+  const srcs = [...new Set(hits.map(h => h.source))].sort();
+  $('rfSource').innerHTML = '<option value="">全部目录</option>' +
+    srcs.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join('');
+  $('resFilter').hidden = false;
+  applyResFilter();
+}
+
+/* 路径归一：\ 与 / 等价、去尾部分隔符、小写比较（Windows 路径不区分大小写） */
+function normPath(p){
+  return String(p || '').replace(/\//g, '\\').replace(/\\+$/, '').toLowerCase();
+}
+/* path 是否就是 dir 或位于 dir 之下（含子文件夹） */
+function underDir(path, dir){
+  const f = normPath(path), d = normPath(dir);
+  return !!d && (f === d || f.startsWith(d + '\\'));
+}
+
+function applyResFilter(){
+  const all = resState.hits;
+  const kw = resState.kw.trim().toLowerCase();
+  // 去除集（按路径）：路径等于该目录或位于其下的 hit 直接剔掉（纯本地过滤，不重新查库）
+  const exc = resState.exclude ? EXCLUDE_SETS.find(c => c.name === resState.exclude) : null;
+  const exPaths = (exc && exc.paths) || [];
+  const pass = (h, withKind) => {
+    if (withKind && resState.kind && h.kind !== resState.kind) return false;
+    if (resState.source && h.source !== resState.source) return false;
+    if (exPaths.length && exPaths.some(p => underDir(h.path, p))) return false;
+    if (h.score * 100 < resState.minPct) return false;
+    if (kw && !(h.name + ' ' + h.dir + ' ' + h.path).toLowerCase().includes(kw)) return false;
+    return true;
+  };
+  const list = all.filter(h => pass(h, true));
+
+  // 类型按钮带数量：口径是「类型之外的条件都套上」后还剩多少，点前就心里有数
+  const noKind = all.filter(h => pass(h, false));
+  const tabs = [
+    ['all', '全部', noKind.length],
+    ['image', '图片', noKind.filter(h => h.kind === 'image').length],
+    ['video', '视频', noKind.filter(h => h.kind === 'video').length],
+  ];
+  $('rfKind').innerHTML = tabs.map(([k, label, n]) => {
+    const on = resState.kind === k || (k === 'all' && !resState.kind);
+    return `<button data-rkind="${k}" class="${on ? 'on' : ''}">${label} ${n}</button>`;
+  }).join('');
+
+  // 分组只是展示层的事：把筛完的 list 再按文件夹归一次，检索结果本身不动
+  resState.groups = resState.grouped ? groupHits(list) : [];
+  $('results').innerHTML = list.length ? (resState.grouped ? renderGroupCards() : renderHitCards(list))
+    : `<div class="empty">当前筛选条件下没有结果（本次共 ${all.length} 条，放宽条件或点「重置」）</div>`;
+  $('rfCount').textContent = resState.grouped
+    ? `同路径合并：${resState.groups.length} 组（覆盖 ${list.length} 条` +
+      (list.length === all.length ? '' : ` / 本次共 ${all.length} 条`) + '）'
+    : (list.length === all.length
+        ? `显示全部 ${all.length} 条`
+        : `显示 ${list.length} / ${all.length} 条 · 仅筛本次已返回的结果，不重新查库`);
+}
+
+/* 目录路径 → 文件夹名（卡片标题用），末尾分隔符先去掉 */
+function dirName(dir){
+  const s = String(dir || '').replace(/[\\/]+$/, '');
+  if (!s) return String(dir || '');
+  const parts = s.split(/[\\/]/);
+  return parts[parts.length - 1] || s;
+}
+
+/* 同路径合并：把 dir 相同的命中收进一个组（组内按分数降序、组间按最好分数降序）。
+   注意：一个命中本身就是一个文件（一个视频的多帧已由后端 max_per_file 归在一起），
+   所以「同路径」= 同一个文件夹，卡片标题即文件夹名。 */
+function groupHits(hits){
+  const map = new Map(), groups = [];
+  for (const h of hits){
+    const k = normPath(h.dir);
+    let g = map.get(k);
+    if (!g){ g = { dir: h.dir, hits: [], bytes: 0, frames: 0 }; map.set(k, g); groups.push(g); }
+    g.hits.push(h);
+    g.bytes += (h.size || 0);
+    g.frames += (h.frames || []).length;
+  }
+  for (const g of groups){
+    g.hits.sort((a, b) => b.score - a.score);
+    g.score = g.hits[0].score;
+  }
+  groups.sort((a, b) => b.score - a.score);
+  return groups;
+}
+
+function renderHitCards(hits){
+  return hits.map((h, i) => {
+    const pct = Math.round(h.score * 100);
+    const extra = (h.frames || []).slice(1).map(f => `
+      <img src="/api/thumb/${f.frame_id}?size=120" title="${esc(h.name)}${fmtTs(f.ts) ? ' · ' + fmtTs(f.ts) : ''}"
+           data-swap="${f.frame_id}" data-ts="${fmtTs(f.ts)}" loading="lazy">`).join('');
+    return `<div class="card" data-idx="${i}">
+      <div class="thumb">
+        <img src="${h.thumb}" loading="lazy" alt="">
+        <span class="badge score">${pct}%</span>
+        ${(h.frames[0] && h.frames[0].ts !== null && h.frames[0].ts !== undefined)
+            ? `<span class="badge ts">${fmtTs(h.frames[0].ts)}</span>` : ''}
+        <span class="badge kind">${h.kind === 'video' ? '视频' : '图片'}</span>
+      </div>
+      <div class="meta">
+        <div class="name">${esc(h.name)}</div>
+        <div class="path">${esc(h.dir)}${h.size ? ' · ' + fmtSize(h.size) : ''}</div>
+        <div class="row">
+          <button data-open="${h.file_id}">打开</button>
+          <button data-reveal="${h.file_id}">定位</button>
+          <button data-copy="${esc(h.path)}" title="复制这个文件的完整路径">复制路径</button>
+        </div>
+      </div>
+      ${extra ? `<div class="frames">${extra}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+/* 合并后的卡片：一个文件夹一张卡。
+   - 缩略图栏里是组内各个文件的代表帧，点一下就把大图切过去（「打开 / 定位」跟着变）
+   - 「复制目录」复制文件夹路径，「复制全部」复制组内所有文件的完整路径（每行一个） */
+const GROUP_FRAME_CAP = 20;
+function renderGroupCards(){
+  return resState.groups.map((g, gi) => {
+    const best = g.hits[0];
+    const frames = [];
+    for (const h of g.hits){
+      for (const f of (h.frames || [])){
+        if (frames.length >= GROUP_FRAME_CAP) break;
+        frames.push({ frame_id: f.frame_id, ts: f.ts, name: h.name });
+      }
+      if (frames.length >= GROUP_FRAME_CAP) break;
+    }
+    const more = g.frames - frames.length;
+    const pct = Math.round(best.score * 100);
+    const kinds = [...new Set(g.hits.map(h => h.kind))];
+    const kindTxt = kinds.length > 1 ? '混合' : (kinds[0] === 'video' ? '视频' : '图片');
+    const extra = frames.slice(1).map(f => `
+      <img src="/api/thumb/${f.frame_id}?size=120"
+           title="${esc(f.name)}${fmtTs(f.ts) ? ' · ' + fmtTs(f.ts) : ''}"
+           data-swap="${f.frame_id}" data-ts="${fmtTs(f.ts)}" loading="lazy">`).join('');
+    return `<div class="card" data-gi="${gi}">
+      <div class="thumb">
+        <img src="${best.thumb}" loading="lazy" alt="">
+        <span class="badge score">${pct}%</span>
+        ${(best.frames[0] && best.frames[0].ts !== null && best.frames[0].ts !== undefined)
+            ? `<span class="badge ts">${fmtTs(best.frames[0].ts)}</span>` : ''}
+        <span class="badge kind">${kindTxt}</span>
+        <span class="badge count">${g.hits.length} 个文件</span>
+      </div>
+      <div class="meta">
+        <div class="name">${esc(dirName(g.dir))}</div>
+        <div class="path">${esc(g.dir)}${g.bytes ? ' · ' + fmtSize(g.bytes) : ''}</div>
+        <div class="cur">当前 ${esc(best.name)}</div>
+        <div class="row">
+          <button data-open="${best.file_id}">打开</button>
+          <button data-reveal="${best.file_id}">定位</button>
+          <button data-copy="${esc(g.dir)}" title="复制这个文件夹路径">复制目录</button>
+          <button data-copyall="${gi}" title="复制本组 ${g.hits.length} 个文件的完整路径（每行一个）">复制全部</button>
+        </div>
+      </div>
+      ${extra ? `<div class="frames">${extra}${more > 0 ? `<span class="hint">+${more}</span>` : ''}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+
+$('rfKw').addEventListener('input', () => { resState.kw = $('rfKw').value; applyResFilter(); });
+$('rfKind').addEventListener('click', (e) => {
+  const k = e.target.dataset.rkind;
+  if (!k) return;
+  resState.kind = (k === 'all') ? '' : k;
+  applyResFilter();
+});
+$('rfSource').addEventListener('change', () => { resState.source = $('rfSource').value; applyResFilter(); });
+$('rfExclude').addEventListener('change', () => { resState.exclude = $('rfExclude').value; applyResFilter(); });
+$('rfScore').addEventListener('input', () => {
+  resState.minPct = parseInt($('rfScore').value, 10) || 0;
+  $('rfScoreVal').textContent = resState.minPct + '%';
+  applyResFilter();
+});
+$('rfReset').onclick = () => {
+  resState.kw = ''; resState.kind = ''; resState.source = ''; resState.exclude = ''; resState.minPct = 0;
+  $('rfKw').value = ''; $('rfScore').value = 0; $('rfScoreVal').textContent = '0%';
+  $('rfSource').value = ''; $('rfExclude').value = '';
+  applyResFilter();
+};
+
+/* 同路径合并：只影响展示，不重新检索、不查库；结果已经出来了就地重排 */
+$('groupDir').addEventListener('change', () => {
+  resState.grouped = $('groupDir').checked;
+  lsSave({ groupDir: resState.grouped });
+  if (resState.hits.length) applyResFilter();
+});
+
+/* ---------- 事件 ---------- */
+$('results').addEventListener('click', async (ev) => {
+  const t = ev.target;
+  if (t.dataset.open){
+    window.open('/api/file/' + t.dataset.open, '_blank');
+  } else if (t.dataset.reveal){
+    try{ await api('/api/reveal/' + t.dataset.reveal, { method: 'POST' }); toast('已在资源管理器中定位'); }
+    catch(e){ toast(e.message, true); }
+  } else if (t.dataset.copy){
+    // 复制路径：单个结果是文件完整路径，合并卡片是文件夹路径
+    const ok = await copyText(t.dataset.copy);
+    toast(ok ? '已复制路径：' + t.dataset.copy : '复制失败，请手动复制', !ok);
+  } else if (t.dataset.copyall !== undefined && t.dataset.copyall !== ''){
+    // 复制全部：合并卡片里组内所有文件的完整路径，一行一个
+    const g = resState.groups[+t.dataset.copyall];
+    if (!g) return;
+    const ok = await copyText(g.hits.map(h => h.path).join('\r\n'));
+    toast(ok ? ('已复制本组 ' + g.hits.length + ' 个文件路径') : '复制失败，请手动复制', !ok);
+  } else if (t.dataset.swap){
+    const card = t.closest('.card');
+    card.querySelector('.thumb img').src = '/api/thumb/' + t.dataset.swap;
+    const thumb = card.querySelector('.thumb');
+    card.querySelector('.badge.ts')?.remove();
+    if (t.dataset.ts){
+      const b = document.createElement('span');
+      b.className = 'badge ts'; b.textContent = t.dataset.ts;
+      thumb.appendChild(b);
+    }
+    // 合并卡片：点的是组内别的文件时，「打开 / 定位 / 当前 xxx」跟着换成那个文件
+    const gi = card.dataset.gi;
+    if (gi !== undefined && gi !== ''){
+      const g = resState.groups[+gi];
+      const hit = g && g.hits.find(h =>
+        (h.frames || []).some(f => String(f.frame_id) === String(t.dataset.swap)));
+      if (hit){
+        const bOpen = card.querySelector('[data-open]');
+        const bReveal = card.querySelector('[data-reveal]');
+        if (bOpen) bOpen.dataset.open = hit.file_id;
+        if (bReveal) bReveal.dataset.reveal = hit.file_id;
+        const cur = card.querySelector('.cur');
+        if (cur) cur.textContent = '当前 ' + hit.name;
+      }
+    }
+  }
+});
+
+$('drop').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', (e) => { if (e.target.files[0]) doSearch(e.target.files[0]); e.target.value = ''; });
+$('btnTextSearch').addEventListener('click', doTextSearch);
+$('qText').addEventListener('keydown', (e) => { if (e.key === 'Enter') doTextSearch(); });
+
+['dragenter','dragover'].forEach(ev => document.addEventListener(ev, (e) => {
+  e.preventDefault(); $('drop').classList.add('over');
+}));
+['dragleave','drop'].forEach(ev => document.addEventListener(ev, (e) => {
+  e.preventDefault();
+  if (ev === 'dragleave' && e.relatedTarget) return;
+  $('drop').classList.remove('over');
+}));
+document.addEventListener('drop', (e) => {
+  const f = e.dataTransfer?.files?.[0];
+  if (f) doSearch(f);
+});
+
+document.addEventListener('paste', (e) => {
+  // 任意位置 Ctrl+V 直接搜。旧版只看 activeElement：焦点一旦停在复选框 / 数字框 /
+  // 抽屉里的文本框上（关掉抽屉焦点还留在里面），粘贴就被直接忽略，必须先点一下页面
+  // 才行（而点页面正中会弹出选文件框）。这里改成「只有剪贴板里没文字时才接管」，
+  // 所以往输入框里粘文字仍然完全正常。
+  const cd = e.clipboardData;
+  let file = null;
+  for (const it of (cd?.items || [])){
+    if (it.kind === 'file' && it.type.startsWith('image/')){ file = it.getAsFile(); break; }
+  }
+  if (!file) return;
+  const el = document.activeElement;
+  const inText = !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' &&
+    ['text','search','url','email','password','tel'].includes(el.type)));
+  if (inText && cd.getData('text/plain')) return;  // 有文字 → 让输入框正常粘贴文字
+  e.preventDefault();
+  doSearch(file);
+});
+
+$('btnScan').onclick = () => startJob('scan');
+$('btnIndex').onclick = () => startJob('index');
+$('btnFullIndex').onclick = () => {
+  if (!confirm('全量重扫：忽略目录缓存、逐文件真比对。\n机械盘上约 2 分钟（平时增量只要几秒）。\n用于怀疑「文件内容被原地改写」时。继续？')) return;
+  startJob('index', { full: true });
+};
+$('btnRetry').onclick = () => startJob('retry');
+$('btnLoadModel').onclick = () => startJob('model');
+$('btnClear').onclick = () => {
+  $('results').innerHTML = ''; $('queryWrap').hidden = true; $('resFilter').hidden = true;
+  resState.hits = []; resState.groups = [];
+};
+
+$('btnSources').onclick = () => { $('drawer').classList.add('open'); $('mask').classList.add('open'); refreshSources(); refreshIndexSources(); refreshIngestSettings(); refreshCollections(); refreshExcludeSets(); refreshErrors(); refreshMissing(); };
+$('btnCloseDrawer').onclick = () => { $('drawer').classList.remove('open'); $('mask').classList.remove('open'); };
+$('mask').onclick = $('btnCloseDrawer').onclick;
+
+$('btnAddSrc').onclick = async () => {
+  const path = $('newPath').value.trim();
+  if (!path) return toast('请填路径', true);
+  try{
+    const r = await api('/api/sources', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: $('newName').value.trim(), path, enabled: true })
+    });
+    toast(r.exists ? ('已加入 ' + r.name) : ('已写入配置，但路径当前不可访问：' + r.abs), !r.exists);
+    $('newName').value = ''; $('newPath').value = '';
+    refreshSources(); refreshStats();
+  }catch(e){ toast(e.message, true); }
+};
+
+$('srcBody').addEventListener('change', async (e) => {
+  if (!e.target.classList.contains('tgl')) return;
+  try{
+    await api('/api/sources/toggle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: e.target.dataset.name, enabled: e.target.checked })
+    });
+    refreshStats();
+  }catch(err){ toast(err.message, true); }
+});
+
+$('srcBody').addEventListener('click', async (e) => {
+  const name = e.target.dataset.del;
+  if (!name) return;
+  if (!confirm('从配置里移除目录「' + name + '」？已登记的记录会保留，不会被删除。')) return;
+  try{
+    await api('/api/sources?name=' + encodeURIComponent(name), { method: 'DELETE' });
+    refreshSources(); refreshStats();
+  }catch(err){ toast(err.message, true); }
+});
+
+$('srcBody').addEventListener('click', async (e) => {
+  const name = e.target.dataset.incr;
+  if (!name) return;
+  try{
+    const r = await api('/api/job/incr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: name })
+    });
+    toast(r.state === 'started' ? ('已开始增量复查：' + name)
+        : r.state === 'dup' ? ('「' + name + '」已在处理或排队中')
+        : ('已排入队列：' + name + '（第 ' + r.position + ' 位）'));
+    refreshStats();
+  }catch(err){ toast(err.message, true); }
+});
+
+$('idxBody').addEventListener('click', async (e) => {
+  const name = e.target.dataset.purge;
+  if (!name) return;
+  if (!confirm('清除来源「' + name + '」的索引记录？只删索引，不会删除源文件。')) return;
+  try{
+    const r = await api('/api/sources/purge', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name })
+    });
+    toast('已清除：' + r.files + ' 个文件 / ' + r.frames + ' 帧');
+    refreshIndexSources(); refreshSources(); refreshStats();
+  }catch(err){ toast(err.message, true); }
+});
+
+$('btnClearIndex').onclick = async () => {
+  if (!confirm('清空全部索引？所有登记记录与向量都会被删除（源文件不动）。')) return;
+  if (!confirm('再次确认：清空后需要重新「建立索引」才能检索。')) return;
+  try{
+    const r = await api('/api/admin/clear_index', { method: 'POST' });
+    toast('已清空：' + r.files + ' 个文件 / ' + r.frames + ' 帧');
+    refreshIndexSources(); refreshSources(); refreshStats();
+  }catch(err){ toast(err.message, true); }
+};
+
+/* 恢复上次的界面选项：查询集在 refreshCollections 里恢复，这里恢复「同路径合并」开关 */
+$('groupDir').checked = !!lsOpts().groupDir;
+resState.grouped = $('groupDir').checked;
+
+refreshStats();
+refreshSources();
+refreshIndexSources();
+refreshIngestSettings();
+refreshCollections();
+refreshExcludeSets();
+refreshErrors();
+refreshMissing();
+setInterval(refreshStats, 5000);
+setInterval(pollJob, 1200);
+</script>
+</body>
+</html>

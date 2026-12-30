@@ -1,0 +1,7 @@
+# sortFile 桌面客户端依赖（建议在 client/.venv 中安装）
+PySide6==6.11.2
+Pillow>=10.0.0
+send2trash>=1.8.0
+# winshell 自身不声明依赖，但 import winshell 会用到 win32con，故 pywin32 必需
+winshell==0.6
+pywin32>=306

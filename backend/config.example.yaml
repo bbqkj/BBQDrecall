@@ -1,0 +1,59 @@
+# BBQDrecall 配置示例
+# 用法：复制本文件为 config.yaml，再按实际情况填写 sources。
+# config.yaml 已被 .gitignore 忽略，个人目录路径不会被误提交到仓库。
+
+server:
+  host: 127.0.0.1          # 仅本机监听；服务无鉴权，切勿改为 0.0.0.0 暴露到公网
+  port: 8787
+
+model:
+  local_dir: models/chinese-clip-vit-base-patch16
+  hf_repo: OFA-Sys/chinese-clip-vit-base-patch16
+  ms_repo: AI-ModelScope/chinese-clip-vit-base-patch16
+  device: cuda             # 无 NVIDIA GPU 请改为 cpu
+  batch_size: 16           # CPU 建议 4~8，显存紧张可下调
+
+store:
+  dir: data/index          # fp16 向量 memmap 存放目录
+
+search:
+  top_k: 300               # 帧级候选数
+  max_per_file: 3          # 每个文件最多保留几帧，避免同一视频刷屏
+  min_score: 0.2           # 检索最低相似度
+  limit: 60                # 默认返回条数
+
+ingest:
+  video_enabled: true      # 是否索引视频
+  follow_symlinks: false   # 是否跟随符号链接
+  commit_every: 200        # 每处理多少个文件提交一次数据库
+  video_workers: 4         # 并行抽帧进程数；4GB 显存建议 2
+
+video:
+  max_frames: 120          # 单个视频最多入库帧数
+  interval: 0.5            # 采样间隔（秒），超出 max_frames 时自动均摊全片
+  dedup_hamming: 4         # phash 汉明距离 <= 该值视为重复帧
+  hwaccel: cuda            # 解码加速：cuda / auto / none，失败自动回退软解
+  timeout: 1800            # 单个视频解码超时（秒）
+
+thumb:
+  max_side: 360            # 缩略图最大边长
+  cache_items: 256         # 内存 LRU 缓存条数
+
+# 需要索引的目录列表：增删目录只改这里，不改代码
+sources: []
+# 示例：
+# sources:
+# - name: photos
+#   path: D:/media/photos
+#   enabled: true
+#   kind: auto             # auto / image / video
+
+# 搜索集合：成员为上面 sources 的 name，便于限定检索范围
+collections: []
+# 示例：
+# collections:
+# - name: 我的图库
+#   sources: [photos]
+
+# 路径排除集：成员为任意文件夹路径（含其子目录），检索时从结果中剔除
+exclude_sets: []
